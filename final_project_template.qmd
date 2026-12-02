@@ -32,80 +32,82 @@ This problem sits at the intersection of radiology, medical physics, and data sc
 
 Describe the data used and general methodological approach used to address the problem described in the @sec-introduction. Subsequently, incorporate full R code necessary to retrieve and clean data, and perform analysis. Be sure to include a description of code so that others (including your future self) can understand what you are doing and why.
 
-This data set is from the Department of Radiology, looking at the radiation dose required to perform CT scans for participants.
+This dataset is from the Department of Radiology, looking at the radiation dose required to perform CT scans for participants.
 
-The data-set is anonymized and consists of demographic information such as age and sex, health-related information such as height, weight, and BMI as well as other data that will be interesting to study alongside these features.
+The dataset is anonymized and consists of demographic information such as age and sex, health-related information such as height, weight, and BMI as well as other data that will be interesting to study alongside these features.
 
-The CT scans in the data set are specifically those performed in the abdomen and pelvic area and we will be comparing scans with or without IV contrast, scans across different manufacturers and look at how these factors correlate with demographic and health related data to show trends in radiation dose.
+The CT scans in the dataset are specifically those performed in the abdomen and pelvic area and we will be comparing scans with or without IV contrast, scans across different manufacturers and look at how these factors correlate with demographic and health related data to show trends in radiation dose.
 
-To do this, we will first need to load the data set and look at the different variables available and clean it as necessary.
+To do this, we will first need to load the dataset and look at the different variables available and clean it as necessary.
 
 ```{r}
-#install.packages("readxl")
-#library(readxl)
+#| eval: FALSE
+ 
+install.packages("readxl")
+install.packages("tidyverse")
+
+
+
+```
+
+```{r}
+#| label: load-packages
+#| message: false
+
+library(readxl)
 library(tidyverse)
-
-CTdose_df <- read_excel("Demo_data.xlsx")
-CTdose_df
-
-CTdose_df |>
-  count(`Model Name`) 
-  #rownames()
-```
-
-Lets take a look at the different variables present in the dataset as well as the values that compromise categorical variables
-
-```{r}
-#description of the procedure -- same as Examination code/description
-CTdose_df |>
-  count(Procedure)
 ```
 
 ```{r}
-#individual scanner's IDs -- same as Modality name
-CTdose_df |> 
-  count(AETitle)
+doseTrack_df <- read_excel("Demo_data.xlsx")
+colnames(doseTrack_df)
 ```
 
-```{r}
-#Scanner Manufacturing company
-CTdose_df |>
-  count(Manufacturer)
-```
+A lot of the variables present are repetitive information or unnecessary for our analysis. We do not require each individual scanner's IDs/description/location (Modality Name, AETitle, location), the date the scan was performed (Study Date), Dose protocol which is a repeat of Dose protocol Name, Examination Code which is a repeat of Examination Description and provides the same information as Procedure. So we can remove the columns as described above to create a more workable dataset.
 
 ```{r}
-#scanner protocol used -- additional info in dose protocol 
-CTdose_df |>
-  count(`Dose Protocol Name`, sort = TRUE)
+CTdose_df <- doseTrack_df |>
+  select(-c(`Study Date`, AETitle, `Modality Name`, Location, `Dose Protocol`, `Examination Code`, `Examination Description`))
+
+colnames(CTdose_df)
 ```
 
-```{r}
-#exam type -- same as dose protocol? dose protocl depends on exam type so they're related/repetitive variables
-CTdose_df |>
-  count(`Examination Description`, sort = TRUE)
-```
+In this study we are only comparing CT scanners and this dataset contains other kinds of scans as well such as Radio Fluroscopy that we will filter out. Additionally, the main variable we are trying to predict or see has correlation with the scanner is the radiation dose (DLP Total and CTDIVOL Max mGy). Missing values in these columns are useless and need to be removed as well.
 
 ```{r}
-#where the scan was done, includes information like hopsital location, which scanner etc. 
-CTdose_df |>
-  count(Location, sort = TRUE)
+CTdose_df <- CTdose_df |>
+  filter(`Modality Type` == "Computed Tomography") |>
+  drop_na(`DLP Total (mGy*cm)`, `CTDIVol Max (mGy)`) |>
+  select(-`Modality Type`)
+
 ```
 
-```{r}
-#only need CTs -- imaging type
-CTdose_df |>
-  count(`Modality Type`)
-```
+Next, we want to categorize the scanners as EID-CTs vs PCCT scanners. Most of the CT scanners on the market are EID based and very few are PCCTs as these are newly developed technology and lots of manufacturers are still waiting approval. In this dataset, only the NAEOTOM Alpha is a PC based CT while all others are EID based. Using this information, we can categorize the Model Name as EID-CT vs PCCT.
 
 ```{r}
-#most important informaion - EID vs PCCT scanners
+CTdose_df <- CTdose_df |>
+  mutate(CT_type = if_else(str_detect(`Model Name`, "NAEOTOM"), "PCCT", "EID-CT"), 
+         CT_type = factor(CT_type, levels = c("EID-CT", "PCCT")))
+
 CTdose_df |>
-  count(`Model Name`, sort = TRUE)
+  count(CT_type)
+```
+
+Since the original data was not funny de-identified, we removed a lot of the identifiers that aren't useful for this analysis such as the location, study date etc. We can now view the cleaned up data to get an idea of the available variables.
+
+```{r}
+head(CTdose_df)
 ```
 
 ## Results {#sec-results}
 
 Describe your results and include relevant tables, plots, and code/comments used to obtain them. You may refer to the @sec-methods as needed. End with a brief conclusion of your findings related to the question you set out to address. You can include references if you'd like, but this is not required.
+
+```{r}
+CTdose_df |>
+  ggplot(aes(x = CT_type, y = `DLP Total (mGy*cm)`)) +
+  geom_violin()
+```
 
 ## Conclusion
 
