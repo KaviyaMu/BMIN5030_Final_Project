@@ -128,22 +128,14 @@ Since only CT ABDOMEN/PELVIS W IV CONTRAST and CT ABDOMEN/PELVIS WO IV CONTRAST 
 
 ```{r}
 CTdose_df |>
-  filter(Procedure == "CT ABDOMEN/PELVIS W IV CONTRAST") |>
+  filter(Procedure %in% c("CT ABDOMEN/PELVIS W IV CONTRAST", "CT ABDOMEN/PELVIS WO IV CONTRAST")) |>
   ggplot(aes(x = CT_type, y = `DLP Total (mGy*cm)`, fill = CT_type)) +
   geom_violin() +
   scale_y_log10() +
   geom_boxplot(width = 0.4, outliers = FALSE) +
+  facet_wrap(~ Procedure)
   labs(x = "Scanner Type", y = "DLP total (mGy*cm) (log scale)", 
-       title = "Total CT dose by Scanner Type for Abdomen/Pelvis with IV contrast")
-
-CTdose_df |>
-  filter(Procedure == "CT ABDOMEN/PELVIS WO IV CONTRAST") |>
-  ggplot(aes(x = CT_type, y = `DLP Total (mGy*cm)`, fill = CT_type)) +
-  geom_violin() +
-  scale_y_log10() +
-  geom_boxplot(width = 0.4, outliers = FALSE) +
-  labs(x = "Scanner Type", y = "DLP total (mGy*cm) (log scale)", 
-       title = "Total CT dose by Scanner Type for Abdomen/Pelvis with IV contrast")
+       title = "Total CT dose by Scanner Type for Abdomen/Pelvis with IV contrast") 
 ```
 
 ## Conclusion
