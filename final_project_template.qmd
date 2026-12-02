@@ -103,10 +103,47 @@ head(CTdose_df)
 
 Describe your results and include relevant tables, plots, and code/comments used to obtain them. You may refer to the @sec-methods as needed. End with a brief conclusion of your findings related to the question you set out to address. You can include references if you'd like, but this is not required.
 
+First we visualize the distribution of dose in relation with the two CT scanner types we are comparing: PC vs EID. From the plots, we can see that although around the same medium, the EID based CT scans have more extreme doses compared to the PC scans but this can be due to just the high volume of EID-CT scans taken in comparison to PCCT scans.
+
 ```{r}
 CTdose_df |>
-  ggplot(aes(x = CT_type, y = `DLP Total (mGy*cm)`)) +
-  geom_violin()
+  ggplot(aes(x = CT_type, y = `DLP Total (mGy*cm)`, fill = CT_type)) +
+  geom_violin() +
+  scale_y_log10() +
+  geom_boxplot(width = 0.4, outliers = FALSE) +
+  labs(x = "Scanner Type", y = "DLP total (mGy*cm) (log scale)", 
+       title = "Total CT dose by Scanner Type")
+```
+
+To perform a more fair analysis, lets take a look at the different procedures done and how many are actually PCCT scans.
+
+```{r}
+
+CTdose_df |>
+  count(Procedure, CT_type, sort = TRUE)
+
+```
+
+Since only CT ABDOMEN/PELVIS W IV CONTRAST and CT ABDOMEN/PELVIS WO IV CONTRAST scans have enough PCCT scans to perform a fair analysis (the other Procedures have \<= 35 scans) we shall only look at those two scans for our study.
+
+```{r}
+CTdose_df |>
+  filter(Procedure == "CT ABDOMEN/PELVIS W IV CONTRAST") |>
+  ggplot(aes(x = CT_type, y = `DLP Total (mGy*cm)`, fill = CT_type)) +
+  geom_violin() +
+  scale_y_log10() +
+  geom_boxplot(width = 0.4, outliers = FALSE) +
+  labs(x = "Scanner Type", y = "DLP total (mGy*cm) (log scale)", 
+       title = "Total CT dose by Scanner Type for Abdomen/Pelvis with IV contrast")
+
+CTdose_df |>
+  filter(Procedure == "CT ABDOMEN/PELVIS WO IV CONTRAST") |>
+  ggplot(aes(x = CT_type, y = `DLP Total (mGy*cm)`, fill = CT_type)) +
+  geom_violin() +
+  scale_y_log10() +
+  geom_boxplot(width = 0.4, outliers = FALSE) +
+  labs(x = "Scanner Type", y = "DLP total (mGy*cm) (log scale)", 
+       title = "Total CT dose by Scanner Type for Abdomen/Pelvis with IV contrast")
 ```
 
 ## Conclusion
