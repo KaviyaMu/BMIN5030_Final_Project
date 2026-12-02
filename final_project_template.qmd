@@ -41,11 +41,66 @@ The CT scans in the data set are specifically those performed in the abdomen and
 To do this, we will first need to load the data set and look at the different variables available and clean it as necessary.
 
 ```{r}
-install.packages("readxl")
-library(readxl)
+#install.packages("readxl")
+#library(readxl)
+library(tidyverse)
 
 CTdose_df <- read_excel("Demo_data.xlsx")
 CTdose_df
+
+CTdose_df |>
+  count(`Model Name`) 
+  #rownames()
+```
+
+Lets take a look at the different variables present in the dataset as well as the values that compromise categorical variables
+
+```{r}
+#description of the procedure -- same as Examination code/description
+CTdose_df |>
+  count(Procedure)
+```
+
+```{r}
+#individual scanner's IDs -- same as Modality name
+CTdose_df |> 
+  count(AETitle)
+```
+
+```{r}
+#Scanner Manufacturing company
+CTdose_df |>
+  count(Manufacturer)
+```
+
+```{r}
+#scanner protocol used -- additional info in dose protocol 
+CTdose_df |>
+  count(`Dose Protocol Name`, sort = TRUE)
+```
+
+```{r}
+#exam type -- same as dose protocol? dose protocl depends on exam type so they're related/repetitive variables
+CTdose_df |>
+  count(`Examination Description`, sort = TRUE)
+```
+
+```{r}
+#where the scan was done, includes information like hopsital location, which scanner etc. 
+CTdose_df |>
+  count(Location, sort = TRUE)
+```
+
+```{r}
+#only need CTs -- imaging type
+CTdose_df |>
+  count(`Modality Type`)
+```
+
+```{r}
+#most important informaion - EID vs PCCT scanners
+CTdose_df |>
+  count(`Model Name`, sort = TRUE)
 ```
 
 ## Results {#sec-results}
