@@ -63,7 +63,9 @@ doseTrack_df <- read_excel("Demo_data.xlsx")
 colnames(doseTrack_df)
 ```
 
-A lot of the variables present are repetitive information or unnecessary for our analysis. We do not require each individual scanner's IDs/description/location (Modality Name, AETitle, location), the date the scan was performed (Study Date), Dose protocol which is a repeat of Dose protocol Name, Examination Code which is a repeat of Examination Description and provides the same information as Procedure. So we can remove the columns as described above to create a more workable dataset.
+A lot of the variables present are repetitive information or unnecessary for our analysis. We do not require each individual scanner's IDs/description/location (Modality Name, AETitle, location), the date the scan was performed (Study Date), Dose protocol which is a repeat of Dose protocol Name, Examination Code which is a repeat of Examination Description and provides the same information as Procedure. So we can remove the columns as described above to create a more workable data set.
+
+The other variables in the data are self explanatory such as BMI (Body Mass Index), Sex, Age, Height and Weight. The amount of radiation dose received by the patient is described by the two variables DLP Total (mGy\*cm) and CTDIVol Max (mGy). CTDI Vol, aka. Computed Tomography Dose Index Volume, is the dose measured on a plastic phantom used to get a reference dosage for real CT scans done on patients with different phantom sizes for different CT scan locations (torso vs head). The CTDIVol max in this data set is the highest CTDI Vol radiation outputted by the scanner during the whole duration of the scan as the scanner can change the amount fo radiation based on density of the tissue. DLP, aka. Dose Length Product, is the the length of the area being scanned times the CTDI Vol. DLP Total is just the sum of all DLP values over the course of a full scan (as DLP values can change as the scanner outputs different amounts of radiation depending on the procedure).
 
 ```{r}
 CTdose_df <- doseTrack_df |>
@@ -137,6 +139,19 @@ CTdose_df |>
   labs(x = "Scanner Type", y = "DLP total (mGy*cm) (log scale)", 
        title = "Total CT dose by Scanner Type for Abdomen/Pelvis with IV contrast") 
 ```
+
+```{r}
+CTdose_df |>
+  filter(Procedure %in% c("CT ABDOMEN/PELVIS W IV CONTRAST", "CT ABDOMEN/PELVIS WO IV CONTRAST")) |>
+  group_by(CT_type) |>
+  summarize(mean_DLP = mean(`DLP Total (mGy*cm)`), 
+            median_DLP = median(`DLP Total (mGy*cm)`), 
+            mean_CTDIVol = mean(`CTDIVol Max (mGy)`), 
+            median_CTDIVol = median(`CTDIVol Max (mGy)`), 
+            mean_BMI = mean(BMI, na.rm = TRUE))
+```
+
+Looking at the violin plots and the summary table, we can see that the
 
 ## Conclusion
 
