@@ -32,20 +32,20 @@ This problem sits at the intersection of radiology, medical physics, and data sc
 
 Describe the data used and general methodological approach used to address the problem described in the @sec-introduction. Subsequently, incorporate full R code necessary to retrieve and clean data, and perform analysis. Be sure to include a description of code so that others (including your future self) can understand what you are doing and why.
 
-This dataset is from the Department of Radiology, looking at the radiation dose required to perform CT scans for participants.
+This data set is from the Department of Radiology, looking at the radiation dose required to perform CT scans for participants.
 
-The dataset is anonymized and consists of demographic information such as age and sex, health-related information such as height, weight, and BMI as well as other data that will be interesting to study alongside these features.
+The data set is anonymized and consists of demographic information such as age and sex, health-related information such as height, weight, and BMI as well as other data that will be interesting to study alongside these features.
 
-The CT scans in the dataset are specifically those performed in the abdomen and pelvic area and we will be comparing scans with or without IV contrast, scans across different manufacturers and look at how these factors correlate with demographic and health related data to show trends in radiation dose.
+The CT scans in the data set are specifically those performed in the abdomen and pelvic area and we will be comparing scans with or without IV contrast, scans across different manufacturers and look at how these factors correlate with demographic and health related data to show trends in radiation dose.
 
-To do this, we will first need to load the dataset and look at the different variables available and clean it as necessary.
+To do this, we will first need to load the data set and look at the different variables available and clean it as necessary.
 
 ```{r}
 #| eval: FALSE
  
 install.packages("readxl")
 install.packages("tidyverse")
-
+install.packages("modelsummary")
 
 
 ```
@@ -56,6 +56,7 @@ install.packages("tidyverse")
 
 library(readxl)
 library(tidyverse)
+library(modelsummary)
 ```
 
 ```{r}
@@ -74,7 +75,7 @@ CTdose_df <- doseTrack_df |>
 colnames(CTdose_df)
 ```
 
-In this study we are only comparing CT scanners and this dataset contains other kinds of scans as well such as Radio Fluroscopy that we will filter out. Additionally, the main variable we are trying to predict or see has correlation with the scanner is the radiation dose (DLP Total and CTDIVOL Max mGy). Missing values in these columns are useless and need to be removed as well.
+In this study we are only comparing CT scanners and this data set contains other kinds of scans as well such as Radio Fluoroscopy that we will filter out. Additionally, the main variable we are trying to predict or see has correlation with the scanner is the radiation dose (DLP Total and CTDIVOL Max mGy). Missing values in these columns are useless and need to be removed as well.
 
 ```{r}
 CTdose_df <- CTdose_df |>
@@ -84,7 +85,7 @@ CTdose_df <- CTdose_df |>
 
 ```
 
-Next, we want to categorize the scanners as EID-CTs vs PCCT scanners. Most of the CT scanners on the market are EID based and very few are PCCTs as these are newly developed technology and lots of manufacturers are still waiting approval. In this dataset, only the NAEOTOM Alpha is a PC based CT while all others are EID based. Using this information, we can categorize the Model Name as EID-CT vs PCCT.
+Next, we want to categorize the scanners as EID-CTs vs PCCT scanners. Most of the CT scanners on the market are EID based and very few are PCCTs as these are newly developed technology and lots of manufacturers are still waiting approval. In this data set, only the NAEOTOM Alpha is a PC based CT while all others are EID based. Using this information, we can categorize the Model Name as EID-CT vs PCCT.
 
 ```{r}
 CTdose_df <- CTdose_df |>
@@ -126,11 +127,14 @@ CTdose_df |>
 
 ```
 
-Since only CT ABDOMEN/PELVIS W IV CONTRAST and CT ABDOMEN/PELVIS WO IV CONTRAST scans have enough PCCT scans to perform a fair analysis (the other Procedures have \<= 35 scans) we shall only look at those two scans for our study.
+Since only CT ABDOMEN/PELVIS W IV CONTRAST and CT ABDOMEN/PELVIS WO IV CONTRAST scans have enough PCCT scans to perform a fair analysis (the other Procedures have \<= 35 scans) we shall only look at those two scans in our study for now.
 
 ```{r}
-CTdose_df |>
-  filter(Procedure %in% c("CT ABDOMEN/PELVIS W IV CONTRAST", "CT ABDOMEN/PELVIS WO IV CONTRAST")) |>
+Abdomen_pelvis_df <- CTdose_df |>
+  filter(Procedure %in% c("CT ABDOMEN/PELVIS W IV CONTRAST", "CT ABDOMEN/PELVIS WO IV CONTRAST")) 
+
+
+Abdomen_pelvis_df |>
   ggplot(aes(x = CT_type, y = `DLP Total (mGy*cm)`, fill = CT_type)) +
   geom_violin() +
   scale_y_log10() +
@@ -141,9 +145,8 @@ CTdose_df |>
 ```
 
 ```{r}
-CTdose_df |>
-  filter(Procedure %in% c("CT ABDOMEN/PELVIS W IV CONTRAST", "CT ABDOMEN/PELVIS WO IV CONTRAST")) |>
-  group_by(CT_type) |>
+Abdomen_pelvis_df |>
+  group_by(CT_type, Procedure) |>
   summarize(mean_DLP = mean(`DLP Total (mGy*cm)`), 
             median_DLP = median(`DLP Total (mGy*cm)`), 
             mean_CTDIVol = mean(`CTDIVol Max (mGy)`), 
@@ -151,7 +154,38 @@ CTdose_df |>
             mean_BMI = mean(BMI, na.rm = TRUE))
 ```
 
-Looking at the violin plots and the summary table, we can see that the
+Looking at the violin plots and the summary table, we can see that the mean and median DLP and CTDI values are lower for PCCT scans compared to EID-CT scans in the with IV contrast procedures but the radiation is higher in the without IV contrast procedures.
+
+```{r}
+#Bivariate model: 
+dose_model_biV <- glm(Abdomen_pelvis_df$`CTDIVol Max (mGy)` ~ Abdomen_pelvis_df$CT_type)
+
+summary(dose_model_biV)
+exp(coef(dose_model_biV)) #Odds ratios
+confint(dose_model_biV) #confidence intervals for fit
+exp(cbind(OR = coef(dose_model_biV), CI = confint(dose_model_biV)))
+```
+
+```{r}
+#Multivariate model - with procedure
+doseProce_model_biV <- glm(Abdomen_pelvis_df$`CTDIVol Max (mGy)` ~ 
+                             Abdomen_pelvis_df$CT_type + Abdomen_pelvis_df$Procedure)
+
+summary(doseProce_model_biV)
+exp(coef(doseProce_model_biV)) #Odds ratios
+confint(doseProce_model_biV) #confidence intervals for fit
+exp(cbind(OR = coef(doseProce_model_biV), CI = confint(doseProce_model_biV)))
+```
+
+```{r}
+dose_model_multi <- glm(Abdomen_pelvis_df$`CTDIVol Max (mGy)` ~ 
+                          Abdomen_pelvis_df$CT_type + Abdomen_pelvis_df$Procedure + Abdomen_pelvis_df$BMI + Abdomen_pelvis_df$`Patient Sex`)
+
+summary(dose_model_multi)
+exp(coef(dose_model_multi)) #Odds ratios
+confint(dose_model_multi) #confidence intervals for fit
+exp(cbind(OR = coef(dose_model_multi), CI = confint(dose_model_multi)))
+```
 
 ## Conclusion
 
