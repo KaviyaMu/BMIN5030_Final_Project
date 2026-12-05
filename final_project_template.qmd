@@ -57,6 +57,7 @@ install.packages("modelsummary")
 library(readxl)
 library(tidyverse)
 library(modelsummary)
+library(broom)
 ```
 
 ```{r}
@@ -106,15 +107,21 @@ head(CTdose_df)
 
 Describe your results and include relevant tables, plots, and code/comments used to obtain them. You may refer to the @sec-methods as needed. End with a brief conclusion of your findings related to the question you set out to address. You can include references if you'd like, but this is not required.
 
-First we visualize the distribution of dose in relation with the two CT scanner types we are comparing: PC vs EID. From the plots, we can see that although around the same medium, the EID based CT scans have more extreme doses compared to the PC scans but this can be due to just the high volume of EID-CT scans taken in comparison to PCCT scans.
+First we visualize the distribution of dose in relation with the two CT scanner types we are comparing: PC vs EID. To do this, we need to decide which variable to use when looking at dose. DLP Total depends on the CTDI Vol and should therefore be highly correlated to this value. Choosing to look at CTDI Vol max gives a clear scanner vs scanner comparison and can be used for further analysis in the study.
+
+```{r}
+cor(CTdose_df$`CTDIVol Max (mGy)`, CTdose_df$`DLP Total (mGy*cm)`)
+```
+
+From the plots, we can see that although around the same medium, the EID based CT scans have more extreme doses compared to the PC scans but this can be due to just the high volume of EID-CT scans taken in comparison to PCCT scans.
 
 ```{r}
 CTdose_df |>
-  ggplot(aes(x = CT_type, y = `DLP Total (mGy*cm)`, fill = CT_type)) +
+  ggplot(aes(x = CT_type, y = `CTDIVol Max (mGy)`, fill = CT_type)) +
   geom_violin() +
   scale_y_log10() +
   geom_boxplot(width = 0.4, outliers = FALSE) +
-  labs(x = "Scanner Type", y = "DLP total (mGy*cm) (log scale)", 
+  labs(x = "Scanner Type", y = "CTDIVol Max (mGy) (log scale)", 
        title = "Total CT dose by Scanner Type")
 ```
 
@@ -135,12 +142,12 @@ Abdomen_pelvis_df <- CTdose_df |>
 
 
 Abdomen_pelvis_df |>
-  ggplot(aes(x = CT_type, y = `DLP Total (mGy*cm)`, fill = CT_type)) +
+  ggplot(aes(x = CT_type, y = `CTDIVol Max (mGy)`, fill = CT_type)) +
   geom_violin() +
   scale_y_log10() +
   geom_boxplot(width = 0.4, outliers = FALSE) +
   facet_wrap(~ Procedure)
-  labs(x = "Scanner Type", y = "DLP total (mGy*cm) (log scale)", 
+  labs(x = "Scanner Type", y = "CTDIVol Max (mGy) (log scale)", 
        title = "Total CT dose by Scanner Type for Abdomen/Pelvis with IV contrast") 
 ```
 
@@ -154,37 +161,55 @@ Abdomen_pelvis_df |>
             mean_BMI = mean(BMI, na.rm = TRUE))
 ```
 
-Looking at the violin plots and the summary table, we can see that the mean and median DLP and CTDI values are lower for PCCT scans compared to EID-CT scans in the with IV contrast procedures but the radiation is higher in the without IV contrast procedures.
+Looking at the violin plots and the summary table, we can see that the mean and median DLP and CTDI values are lower for PCCT scans compared to EID-CT scans in the with IV contrast procedures but the radiation is higher in the without IV contrast procedures. (Side note, to make sure the differences we are seeing is not because one type of scanner has more people from different BMI that affects dose we make sure they all have around the same BMI and it is similar across the different scanner types making our analysis in accordance with just procedure and scanner type valid).
 
 ```{r}
 #Bivariate model: 
-dose_model_biV <- glm(Abdomen_pelvis_df$`CTDIVol Max (mGy)` ~ Abdomen_pelvis_df$CT_type)
+dose_model_biV <- lm(log(`CTDIVol Max (mGy)`) ~ CT_type, data = Abdomen_pelvis_df)
 
-summary(dose_model_biV)
-exp(coef(dose_model_biV)) #Odds ratios
-confint(dose_model_biV) #confidence intervals for fit
-exp(cbind(OR = coef(dose_model_biV), CI = confint(dose_model_biV)))
+tidy(dose_model_biV, conf.int = TRUE, exponentiate = TRUE)
+
+#**
+#*(0.832 - 1)*100 = -16.8
+#*Compared to EID-CTs, PCCTs on average require 16 % less radiation dose ?
+#*
+#*##
+
+#
+
+#summary(dose_model_biV)
+#exp(coef(dose_model_biV)) #Odds ratios
+#confint(dose_model_biV) #confidence intervals for fit
+#exp(cbind(OR = coef(dose_model_biV), CI = confint(dose_model_biV)))
 ```
 
 ```{r}
 #Multivariate model - with procedure
-doseProce_model_biV <- glm(Abdomen_pelvis_df$`CTDIVol Max (mGy)` ~ 
+doseProce_model_biV <- lm(Abdomen_pelvis_df$`CTDIVol Max (mGy)` ~ 
                              Abdomen_pelvis_df$CT_type + Abdomen_pelvis_df$Procedure)
-
+broom::tidy(doseProce_model_biV, conf.int = TRUE)
+#tidy(doseProce_model_biV, conf.int = TRUE)
 summary(doseProce_model_biV)
 exp(coef(doseProce_model_biV)) #Odds ratios
 confint(doseProce_model_biV) #confidence intervals for fit
-exp(cbind(OR = coef(doseProce_model_biV), CI = confint(doseProce_model_biV)))
+exp(cbind(OR = coef(doseProce_model_biV), CI = confint(doseProce_model_biV))) 
 ```
 
 ```{r}
-dose_model_multi <- glm(Abdomen_pelvis_df$`CTDIVol Max (mGy)` ~ 
+dose_model_multi <- lm(Abdomen_pelvis_df$`CTDIVol Max (mGy)` ~ 
                           Abdomen_pelvis_df$CT_type + Abdomen_pelvis_df$Procedure + Abdomen_pelvis_df$BMI + Abdomen_pelvis_df$`Patient Sex`)
 
 summary(dose_model_multi)
 exp(coef(dose_model_multi)) #Odds ratios
 confint(dose_model_multi) #confidence intervals for fit
 exp(cbind(OR = coef(dose_model_multi), CI = confint(dose_model_multi)))
+```
+
+```{r}
+#dose_corr <- Abdomen_pelvis_df |>
+#  select(CT_type, `CTDIVol Max (mGy)`, BMI, `Patient Sex`, `Patient Age Years`, 
+#         `Weight (kg)`, `Height (cm)`) |>
+#  cor()
 ```
 
 ## Conclusion
