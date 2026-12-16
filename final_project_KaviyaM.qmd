@@ -24,9 +24,9 @@ Describe the problem addressed, its significance, and some background to motivat
 
 Explain why your problem is interdisciplinary, what fields can contribute to its understanding, and incorporate background related to what you learned from meeting with faculty/staff.
 
-CT is one of the most widely used diagnostic imaging tools, but it exposes patients to ionizing radiation, and keeping dose as low as reasonably achievable is a central goal in radiology. Dose is especially hard to manage in patients with obesity, because larger body size requires more radiation to produce a usable image. Photon-counting CT is a newer detector technology that counts individual X-ray photons rather than integrating their total energy, which may allow good image quality at lower dose. As PCCT enters clinical use, it is important to understand whether it actually lowers dose in practice and whether any benefit holds across patients of different body sizes and demographics.\
+CT is one of the most widely used diagnostic imaging tools, but it exposes patients to ionizing radiation, and keeping dose as low as reasonably achievable is a central goal in radiology. Dose is especially hard to manage in patients with obesity, because larger body size requires more radiation to produce a usable image. Photon-counting CT is a newer detector technology that counts individual X-ray photons rather than integrating their total energy, which may allow better image quality at lower dose. As PCCT enters clinical use, it is important to understand whether it actually lowers dose in practice and whether any benefit holds across patients of different body sizes and demographics.\
 
-This problem sits at the intersection of radiology, medical physics, and data science. Radiology defines which exams and protocols are clinically meaningful, medical physics explains how detector technology and patient size affect dose, and data science provides the tools to analyze large volumes of routinely collected dose records. I met with Dr. Ali Dhanaliwala in the Department of Radiology, whose research compares PCCT and EID-CT, including in patients with obesity and for lung cancer screening. Based on that conversation, I chose to use real-world dose data to compare the two technologies and to explore how BMI and other patient factors relate to dose.
+This problem sits at the intersection of radiology, medical physics, and data science. Radiology defines which exams and protocols are clinically meaningful, medical physics explains how detector technology and patient size affect dose, and data science provides the tools to analyze large volumes of routinely collected dose records. I met with Dr. Ali Dhanaliwala in the Department of Radiology, through the recommendation of Dr. Teresa Cook after communicating with her the intentions and purpose of the final project. His research compares PCCT and EID-CT, including in patients with obesity and for lung cancer screening. Based on that conversation, I chose to use real-world dose data to compare the two technologies and to explore how BMI and other patient factors relate to dose.
 
 ## Methods {#sec-methods}
 
@@ -76,7 +76,7 @@ CTdose_df <- doseTrack_df |>
 colnames(CTdose_df)
 ```
 
-In this study we are only comparing CT scanners and this data set contains other kinds of scans as well such as Radio Fluoroscopy that we will filter out. Additionally, the main variable we are trying to predict or see has correlation with the scanner is the radiation dose (DLP Total and CTDIVOL Max mGy). Missing values in these columns are useless and need to be removed as well.
+In this study we are only comparing CT scanners and this data set contains other kinds of scans as well such as Radio Fluoroscopy, PET scans, etc. that we will filter out. Additionally, the main variable we are trying to predict or see has correlation with the scanner is the radiation dose (DLP Total and CTDIVOL Max mGy). Missing values in these columns are useless and need to be removed as well.
 
 ```{r}
 CTdose_df <- CTdose_df |>
@@ -97,7 +97,7 @@ CTdose_df |>
   count(CT_type)
 ```
 
-Since the original data was not funny de-identified, we removed a lot of the identifiers that aren't useful for this analysis such as the location, study date etc. We can now view the cleaned up data to get an idea of the available variables.
+Since the original data was not had some identifiers aren't useful to this study and won't be potential predictors, we removed a lot of the identifiers such as the location, study date etc. We can now view the cleaned up data to get an idea of the available variables.
 
 ```{r}
 head(CTdose_df)
@@ -107,8 +107,9 @@ When taking a look at the predictor and outcome variables, we need to make sure 
 
 ```{r}
 CTdose_df <- CTdose_df |>
-  filter(BMI > 9 & BMI < 200) |>
-  drop_na(`Patient Sex`, BMI, `Patient Age Years`) 
+  filter(BMI > 9 & BMI < 95) |> #95 BMI chosen per mentor's advice
+  drop_na(`Patient Sex`, BMI, `Patient Age Years`) |>
+  mutate(`Patient Sex` = na_if(`Patient Sex`, 'x'))
 
 ```
 
@@ -164,6 +165,13 @@ Abdomen_pelvis_df <- Abdomen_pelvis_df |>
                            CSPINE|_PE_|SPINE|BONES|BRAIN|FACE", ignore_case = TRUE)))
 ```
 
+After consulting with Dr. Dhanaliwala, there are extremes in the CTDIVol max (which will be the chosen outcome variable as seen in the results section) that do not make sense in the pelvis and abdomen scans even after removing the scans that follow other protocols. For this reason, he recommended having an upper threshold to remove the extremities that might influence the results incorrectly. The chosen limits are based off of his profffesional experience and recommendations.
+
+```{r}
+Abdomen_pelvis_df <- Abdomen_pelvis_df |>
+  filter(`CTDIVol Max (mGy)` < 70)
+```
+
 ```{r}
 #--- remove
 Abdomen_pelvis_df |>
@@ -202,11 +210,13 @@ Abdomen_pelvis_df |>
   group_by(CT_type, Procedure) |>
   summarize(count = n(), 
             median_CTDIVol = median(`CTDIVol Max (mGy)`), 
-            percent_Female = mean(`Patient Sex` == "Female") * 100,
-            mean_age_years = mean(`Patient Age Years`, na.rm = TRUE), 
+            `% Female` = round((mean(`Patient Sex` == "Female", na.rm = TRUE) * 100),
+                               digits = 2),
+            mean_age_years = round(mean(`Patient Age Years`, na.rm = TRUE), 
+                                   digits = 2), 
             median_BMI = median(BMI), 
-            mean_BMI = mean(BMI, na.rm = TRUE),
-            percent_obese = mean(BMI_Category %in% c("Obese 1", "Obese 2", "Obese 3") * 100))
+            mean_BMI = round(mean(BMI, na.rm = TRUE), digits = 2),
+            `% Obese` = round(mean(BMI_Category %in% c("Obese 1", "Obese 2", "Obese 3")) * 100, digits = 2))
 ```
 
 First we visualize the distribution of dose in relation with the two CT scanner types we are comparing: PC vs EID.
@@ -231,7 +241,7 @@ Lets look at how the dose changes with scanner type for each procedure:
 Abdomen_pelvis_df |>
   ggplot(aes(x = CT_type, y = `CTDIVol Max (mGy)`, fill = CT_type)) +
   geom_violin() +
-  scale_y_log10() +
+  scale_y_log10(labels = scales::label_number()) +
   geom_boxplot(width = 0.4, outliers = FALSE) +
   facet_wrap(~ Procedure)
 labs(x = "Scanner Type", y = "CTDIVol Max (mGy) (log scale)", 
@@ -255,7 +265,9 @@ Abdomen_pelvis_df |>
   ggplot(aes(x = BMI_Category, y = `CTDIVol Max (mGy)`, fill = CT_type)) +
   geom_boxplot(outliers = FALSE) +
   scale_y_log10() +
-  facet_wrap(~ `Procedure`)
+  facet_wrap(~ `Procedure`) +
+  theme_gray(base_size = 16) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1)) 
 
 ```
 
@@ -285,14 +297,13 @@ tidy(dose_model_2, conf.int = TRUE, exponentiate = TRUE)
 
 #**
 #* model 2:
-#* - P-value is significant 
+#* - P-value is significant
+#*  
 #* - (0.8471192-1)*100 = -15.28% 
-#* -----> 15% decrease in dose for PCCT scans compared to EID scans keeping all
-#* other variables constant ---> not confounding bc adding procedure doesn't distort
-#* association between dose and scanner type: 15.25% vs 15.28%
+#* -----> 15% decrease in dose for PCCT scans compared to EID scans keeping all other variables constant ---> not confounding bc adding procedure doesn't distort association between dose and scanner type: 15.25% vs 15.28%
+#* 
 #* - (1.0063869 - 1)*100 = 0.64% (NOT SIGNIFICANT: 2.672648e-01 > 0.05)
-#* ----> 0.64% increase in dose for w/o iv contrast scans compared to w/ iv contrast scans when holding all other variables (scanner type) constant. (NOT SIGNIFICANT)
-#* AKA. Procedure is not a confounder 
+#* ----> 0.64% increase in dose for w/o iv contrast scans compared to w/ iv contrast scans when holding all other variables (scanner type) constant. (NOT SIGNIFICANT) AKA. Procedure is not a confounder 
 #* 
 
 ```
@@ -304,49 +315,98 @@ tidy(dose_model_3, conf.int = TRUE, exponentiate = TRUE)
 
 #* *
 #* model 3: 
-#* - P-values are significant
-#* - 10.66 is the geometric mean CTDI vol for EID-CT scans with contrast
-#* - (0.7794533-1)*100 = -22.05467% (NOT SIGNIFICANT)
-#* ----> 22% decrease in dose for PCCT scans compared to EI-CT scans for with IV contrast
-#* scans only 
-#* - most importantly, p-value of interaction term is sigificant (3.321740e-07 < 0.05) so
-#* radiation dose based on scanner type does depend on procedure type: effect modification 
-#* - for scans without IV contrast the radiation dose increased by 3% for PCCT scans compared
-#* to EID-CT scans (0.7794533*1.3247366 = 1.03 --> (1.03-1)*100 = 3%)
+#* - P-values are significant except for ProcedureCT ABDOMEN/PELVIS WO IV CONTRAST
 #* 
-#* basically, the change in radiation dose for PCCT vs EID-CT scanner depends on procedure
-#* type: effect modification
+#* - 10.66 is the geometric mean CTDI vol for EID-CT scans with contrast
+#* 
+#* - (0.7794533-1)*100 = -22.05467% 
+#* ----> 22% decrease in dose for PCCT scans compared to EI-CT scans for with IV contrast scans only 
+#* 
+#* - (1.0032875-1)*100 = 0.32875 (NOT SIGNIFICANT)
+#* ----> 0.3% increase in dose for without IV contrast scans compared to with IV constrast (BUT NOT SIGNIFICANT)
+#* 
+#* - most importantly, p-value of interaction term is sigificant (3.321740e-07 < 0.05) so radiation dose based on scanner type does depend on procedure type: effect modification 
+#* 
+#* - for scans without IV contrast the radiation dose increased by 3% for PCCT scans compared to EID-CT scans (0.7794533*1.3247366 = 1.03 --> (1.03-1)*100 = 3%)
+#* 
+#* basically, the change in radiation dose for PCCT vs EID-CT scanner changes based on procedure type: effect modification
 #* 
 ```
 
 ```{r}
-#model - Multivariate model: Procedure+BMI
+#model - Multivariate model: interaction model + BMI
 dose_model_4 <- lm(log(`CTDIVol Max (mGy)`) ~ CT_type * Procedure + BMI, data = Abdomen_pelvis_df)
 tidy(dose_model_4, conf.int = TRUE, exponentiate = TRUE)
 
 #*
 #* - p values are siginificant 
+#* 
 #* - 2.4274335 - doesn't make sense since no one has BMI of 0
+#* 
 #* - (0.8012894-1)*100 = -19.87106%
-#* ----> 20% decrease in dose for PCCT scans compared to EID scans for with
-#* contrast procedures when BMI is held constant
-#* - (0.9691778-1)*100 = =-3.08222% 
-#* ----> 3% decrease in dose for without IV constrast scans comapred to with IV
-#* contrast scans   
+#* ----> 20% decrease in dose for PCCT scans compared to EID scans for with contrast procedures when BMI is held constant
+#* 
+#* - (0.9691778-1)*100 = -3.08222% 
+#* ----> 3% decrease in dose for without IV constrast scans compared to with IV contrast scans holding scanner type and BMI constant
+#*   
 #* - (1.0532096-1)*100 = 5.32096%
-#* ----> 5% increase in dose as BMI increases per unit holding all other variables
-#* constant (scanner type and procedure)
+#* ----> 5% increase in dose as BMI increases per unit holding all other variables constant (scanner type and procedure)
+#* 
 #* - p-value of interaction term is sigificant (5.082521e-08 < 0.05) so effect modification exists but  slightly: 0.7794533 --> 0.8012894
-#* - for scans without IV contrast the radiation dose increased by 6% for PCCT scans 
-#* compared to EID-CT scans (0.7946343*1.3320760 = 1.05851327981 --> 1.06-1*100 = 6%) 
+#* 
+#* - for scans without IV contrast the radiation dose increased by 0.85% for PCCT scans compared to EID-CT scans (0.8012894*1.2585929 = 1.00849715 --> 1.06-1*100 = 0.85%) 
 #*# 
 
+```
+
+```{r}
+#model - Multivariate model: Procedure+BMI
+dose_model_5 <- lm(log(`CTDIVol Max (mGy)`) ~ CT_type * Procedure + CT_type * BMI, data = Abdomen_pelvis_df)
+tidy(dose_model_5, conf.int = TRUE, exponentiate = TRUE)
+
+#*
+#* - p values are siginificant 
+#* 
+#* - 2.413467, or 1.333625 - doesn't make sense since no one has BMI of 0
+#* 
+#* - (0.969047-1)*100 = =-3.0953% 
+#* ----> 3% decrease in dose for without IV constrast scans compared to with IV
+#* contrast scans holding BMI constant for EID-CT scans  
+#* 
+#* - (1.053423-1)*100 = 5.32%
+#* ----> 5% increase in dose as BMI increases per unit holding all other variables constant (scanner type and procedure)
+#* 
+#* - (1.296802-1)*100 = 29.6802%
+#* ----> 30% increase in dose for without IV constrast scans compared to with IV
+#* contrast scans holding BMI constant for PCCT scans  (?)
+#*  
+#* - p-value of BMI interaction term is sigificant (4.255145e-15 < 0.05) so effect modification exists
+#* - For one unit increase in BMI, the dose increases by 5.3% (1.053) for EID-CTs but increases by 3.4% (0.98*1.053=1.034) for PCCTs. So radiation dose increases by less for PCCT scans compared to EID-CTs as BMI increases.  
+#*# 
+
+```
+
+```{r}
+#model - Multivariate model: +Age+Sex
+dose_model_6 <- lm(log(`CTDIVol Max (mGy)`) ~ CT_type * Procedure + CT_type * BMI + `Patient Age Years` + `Patient Sex`, data = Abdomen_pelvis_df)
+tidy(dose_model_6, conf.int = TRUE, exponentiate = TRUE)
+
+#*
+#* - p values are siginificant 
+#* 
+#* - (1.0036958-1)*100 = 0.37% 
+#* ----> 0.37% increase in dose as age increases by 1 year holding all other variables constant (not a big change)
+#* 
+#* - (1.0366868-1)*100 = 3.7% 
+#* ----> 3.7% increase in dose for Men comapred to Women holding all other variables constant
+#* 
+#* - all other estimates did not change from previous model so Age + Sex are not confounders; we keep them as additional predictor variables in this final model.
 ```
 
 Lets look at all the models together for comparison
 
 ```{r}
-modelsummary(list(dose_model_1, dose_model_2, dose_model_3, dose_model_4), 
+modelsummary(list(dose_model_1, dose_model_2, dose_model_3, dose_model_4, dose_model_5, dose_model_6), 
              coef_omit = "Intercept",
              statistic = c("p = {p.value}"),
              estimate = "{estimate} [{conf.low}, {conf.high}]")
@@ -357,5 +417,19 @@ modelsummary(list(dose_model_1, dose_model_2, dose_model_3, dose_model_4),
 Another interesting comparison to look at is only look at Seimens EID CT scanners. The only PCCT scanner in this data set is thr NAEOTOM Alpha is is made by Seimens so any differences we see could be due to manufuacting differences so let us take a look at Seimens PCCT vs EID scanners and see if there a correlation ebtween scanner type and radiation dose.
 
 ## Conclusion
+
+The radiation dose, quantified suing CTDI Vol Max, is associated with scanner type depending on the procedure. This effect is seen especially as BMI is chnaged, invoking an effect modeification relationship.
+
+Specifically, PCCT was associated with lower CTDIVol for constanst enhanced exams for abdomen pelvis procedures. This advantage grew with BMI as dose rises 3.4% per unit increase in BMI for PCCT scans compared to a higher 5.3% increase in dose per unit increase in BMI for EID-CT scans. For the non-contrast exams, PCCT didn't show a clear advantage except in bese patients.
+
+BMI was the strongest predictor of dose as scanner type and procedure alone explained less than 1% of the variation, but adding BMI explained about 41%. Including age and sex as predictors had small effects and didn't confound the results.
+
+This study can help realize that although PCCT is a technology meant to serve as a lower dose, higher image quality scanner compared to tradition EID-CTs, this advantage might depend on a variety of factors that influence the radiation dose required. As we can see, procedure type alone showed that the advantage is present in contrast enhanced verse without contrast exams although, increased BMI is associated with lower PCCT regardless of procedure. Depending on a variety of factor, analyses such as this can determine which scanner can provide optimal dosage for specific patients and the circumstances involved.
+
+Moving onto limitations, metrics such as image quality and radiation absorbed are all available measurements that can help strengthen the conclusions gained through studies such as these. CTDI Vol is the amount of radiation output by the scanner so it is not the best way to quantify radition dose absorbed by the patients. This is also observational data which can only help with forming associations and not direct causation conclusions.
+
+After the data cleaning steps, the abdomen pelvis scans only had \~600 PCCT scans while EID-CT scans had around \~64,000. This large discrepancy would affect the results seen and is a real limitation of this study but is highly unavoidable as PCCT machines are a lot more expensive and newer than EID-CTs which leads to its limited presence in hospitals and real clinical data.
+
+Another limitation is that there is differences between scanner types and manufactures that might influence the specific protocols that each follow that also might be a factor influencing the amount of dose required for a specific scan. Using this as an additional predictor for comparison can be a useful topic for the future.
 
 This the conclusion. The @sec-results can be invoked here.
