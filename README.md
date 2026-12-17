@@ -18,12 +18,10 @@ with obesity.
 
 ## Repository Contents
 
-| File | Description |
-|------|-------------|
-| `final_project.qmd` | Quarto report with all code, methods, results, and conclusions |
-| `final_project.html` | Rendered report (open in a web browser) |
-| `README.md` | This file |
-| `.gitignore` | Excludes the data file and R workspace files from the repository |
+`final_project.qmd` -- Quarto report with all code, methods, results, and conclusions
+`final_project.html` -- Rendered html final report (open in a web browser)
+`README.md` -- This file
+`.gitignore` -- Excludes the data file and R workspace files from the repository that are not neccessary/private
 
 ## Data Availability
 
